@@ -12,13 +12,24 @@ const tags = inOrder([
 
 group("momentAt", () => {
   test("before anything, during play, and after the whistle", () => {
-    expect(momentAt(tags, 5)).toEqual({ live: false, onIce: new Set(), puck: null });
-    expect(momentAt(tags, 15)).toEqual({ live: true, onIce: new Set([1, 2]), puck: { holder: "player", player_id: 1 } });
-    expect(momentAt(tags, 20)).toEqual({ live: false, onIce: new Set([2, 3]), puck: null });
+    expect(momentAt(tags, 5)).toMatchObject({ live: false, onIce: new Set(), puck: null, period: 1, attack: "right" });
+    expect(momentAt(tags, 15)).toMatchObject({ live: true, onIce: new Set([1, 2]), puck: { holder: "player", player_id: 1 } });
+    expect(momentAt(tags, 20)).toMatchObject({ live: false, onIce: new Set([2, 3]), puck: null });
   });
   test("leaves out the tag being edited", () => {
     expect(momentAt(tags, 20, 4).onIce).toEqual(new Set([1, 2]));
   });
+});
+
+test("a new period clears the ice and can change direction", () => {
+  const periods = inOrder([
+    { id: 1, kind: "change", t: 0, data: { on: [1], off: [], seen: true } },
+    { id: 2, kind: "period", t: 1, data: { attack: "left" } },
+    { id: 3, kind: "period", t: 50, data: { attack: "right" } },
+  ]);
+  expect(momentAt(periods, 0)).toMatchObject({ period: 1, attack: "left", onIce: new Set([1]) });
+  expect(momentAt(periods, 5)).toMatchObject({ period: 1, attack: "left", onIce: new Set([1]) });
+  expect(momentAt(periods, 50)).toMatchObject({ period: 2, attack: "right", onIce: new Set() });
 });
 
 test("choosing a player in a line change moves them, and choosing again takes it back", () => {

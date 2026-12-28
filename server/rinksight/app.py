@@ -287,8 +287,13 @@ def play_video(game_id: int, db: Db):
 # --- Tags --------------------------------------------------------------------
 
 
+def tag_data(tag: Tag) -> dict:
+    """Fills in details that didn't exist yet when an older tag was saved."""
+    return TAG_DATA[tag.kind].model_validate(tag.data).model_dump()
+
+
 def tag_json(tag: Tag) -> dict:
-    return {"id": tag.id, "kind": tag.kind, "t": tag.t, "data": tag.data, "source": tag.source}
+    return {"id": tag.id, "kind": tag.kind, "t": tag.t, "data": tag_data(tag), "source": tag.source}
 
 
 def tag_players(kind: str, data: dict) -> list[int]:
@@ -311,7 +316,7 @@ def check_tag(game: Game, kind: str, t: float, data: dict) -> dict:
 def facts(game: Game) -> tuple[list[PlayerInfo], list[TagInfo], float]:
     return (
         [PlayerInfo(p.id, p.number, p.name, p.position) for p in game.players],
-        [TagInfo(tag.id, tag.kind, tag.t, tag.data) for tag in game.tags],
+        [TagInfo(tag.id, tag.kind, tag.t, tag_data(tag)) for tag in game.tags],
         game.duration or 0.0,
     )
 
@@ -390,6 +395,28 @@ def report(game_id: int, db: Db):
     return build_report(*facts(find_game(db, game_id)))
 
 
+@api.get("/games/{game_id}/players/{player_id}/games")
+def player_games(game_id: int, player_id: int, db: Db):
+    """The same player's numbers in every game they dressed for, newest first."""
+    if player_id not in {p.id for p in find_game(db, game_id).players}:
+        raise HTTPException(404, "That player didn't dress for this game.")
+    games = db.scalars(
+        select(Game).join(dressed).where(dressed.c.player_id == player_id, Game.video_status == "ready").order_by(Game.played_on.desc(), Game.id.desc())
+    )
+    out = []
+    for game in games:
+        row = next(row for row in build_report(*facts(game))["players"] if row["id"] == player_id)
+        out.append(
+            {
+                "id": game.id, "opponent": game.opponent, "played_on": game.played_on.isoformat(), "checked": game.checked,
+                "ice_time": row["ice_time"], "ice_time_estimated": row["ice_time_estimated"], "shifts": len(row["shifts"]),
+                "puck_time": row["puck_time"], "on_goal": row["shots"]["on_goal"], "goals": row["shots"]["goals"],
+                "assists": len(row["assists"]),
+            }
+        )  # fmt: skip
+    return out
+
+
 # --- Sample game -------------------------------------------------------------
 
 
@@ -417,6 +444,8 @@ def add_sample(db: Db):
                 data[key] = [ids[n] for n in data[key]]
         if "player" in data:
             data["player_id"] = ids[data.pop("player")]
+        if "assists" in data:
+            data["assists"] = [ids[n] for n in data["assists"]]
         db.add(Tag(game_id=game.id, kind=tag["kind"], t=tag["t"], data=check_tag(game, tag["kind"], tag["t"], data), source="person"))
     folder = game_dir(game.id)
     shutil.rmtree(folder, ignore_errors=True)

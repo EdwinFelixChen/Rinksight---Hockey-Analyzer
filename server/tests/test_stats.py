@@ -22,8 +22,13 @@ def puck(t, player=None, holder=None):
     return ("puck", t, {"holder": holder or "player", "player_id": player})
 
 
-def shot(t, player=None, team="us", result="saved"):
-    return ("shot", t, {"team": team, "result": result, "player_id": player, "opponent_number": None})
+def shot(t, player=None, team="us", result="saved", x=0.0, y=0.0, assists=()):
+    data = {"team": team, "result": result, "player_id": player, "opponent_number": None, "x": x, "y": y, "assists": list(assists)}
+    return ("shot", t, data)
+
+
+def period(t, attack="right"):
+    return ("period", t, {"attack": attack})
 
 
 def start(t):
@@ -105,6 +110,9 @@ def test_play_still_running_at_the_end_of_the_video():
         ([start(0), puck(5, 2)], "#17 has the puck but isn't on the ice"),
         ([start(0), shot(5, 2)], "#17 takes a shot but isn't on the ice"),
         ([start(0), shot(5)], "we don't know who"),
+        ([start(0), shot(5, x=None, y=None)], "no location"),
+        ([start(0), shot(5, 2, result="goal", assists=[3])], "#5 gets an assist but isn't on the ice"),
+        ([start(0), period(5)], "no whistle to end the last one"),
         ([change(0, on=[2]), start(1), change(5, on=[2])], "already on the ice"),
         ([start(0), change(5, off=[2])], "wasn't on the ice"),
         ([change(0, on=[2])], "No faceoff is marked"),
@@ -124,3 +132,45 @@ def test_seven_players_on_the_ice_is_flagged_and_goalies_may_stay_on():
     assert "7 of our players" in texts(build_report(crowd, tags, 60))
     report, _ = game(change(0, on=[1]), start(0))
     assert report["issues"] == []
+
+
+@pytest.mark.parametrize(
+    "tag, expected",
+    [
+        (shot(5, x=20, y=0), True),
+        (shot(5, x=20, y=6.7, result="missed"), True),
+        (shot(5, x=20, y=0, result="blocked"), False),
+        (shot(5, x=20, y=6.8), False),
+        (shot(5, x=16.4, y=0), False),
+        (shot(5, x=28, y=0), False),  # behind the net
+        (shot(5, x=0, y=0, result="goal"), True),  # every goal counts
+        (shot(5, x=-20, y=0), False),
+        (shot(5, x=-20, y=0, team="them"), True),
+        (shot(5, x=None, y=None), False),
+    ],
+)
+def test_scoring_chances_come_from_the_slot(tag, expected):
+    report, _ = game(start(0), tag)
+    assert report[tag[2]["team"]]["chances"] == int(expected)
+
+
+def test_shot_locations_are_turned_when_we_attack_left_in_the_video():
+    report, _ = game(period(0, "left"), start(1), shot(5, x=-20, y=3), stop(9), period(10, "right"), start(11), shot(12, x=20, y=3))
+    assert [(c["x"], c["y"], c["chance"]) for c in report["us"]["clips"]] == [(20, -3, True), (20, 3, True)]
+
+
+def test_a_new_period_ends_every_shift_but_the_first_lineup_may_come_early():
+    report, rows = game(
+        change(0, on=[2, 3]), period(1), start(2), shot(10, 2), stop(20),
+        period(30, "left"), change(31, on=[2]), start(32), shot(33, 2), stop(42),
+    )  # fmt: skip
+    assert [s["seconds"] for s in rows[17]["shifts"]] == [18, 10]
+    assert [s["seconds"] for s in rows[5]["shifts"]] == [18]
+    assert [c["period"] for c in report["us"]["clips"]] == [1, 2]
+    assert report["periods"] == [1, 30]
+    assert not [i for i in report["issues"] if "location" not in i["text"]]
+
+
+def test_assists_belong_to_the_players_who_made_them():
+    _, rows = game(change(0, on=[1, 2, 3]), start(0), shot(5, 2, result="goal", assists=[3, 1]))
+    assert (len(rows[5]["assists"]), len(rows[31]["assists"]), len(rows[17]["assists"])) == (1, 1, 0)

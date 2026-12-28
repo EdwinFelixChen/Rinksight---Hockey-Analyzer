@@ -63,6 +63,13 @@
  ],
  "tags": [
   {
+   "kind": "period",
+   "t": 0,
+   "data": {
+    "attack": "right"
+   }
+  },
+  {
    "kind": "change",
    "t": 0.5,
    "data": {
@@ -133,7 +140,9 @@
    "data": {
     "team": "us",
     "result": "saved",
-    "player": 22
+    "player": 22,
+    "x": 20.5,
+    "y": 2.0
    }
   },
   {
@@ -248,7 +257,9 @@
    "data": {
     "team": "them",
     "result": "saved",
-    "opponent_number": 10
+    "opponent_number": 10,
+    "x": -16.0,
+    "y": -3.0
    }
   },
   {
@@ -302,7 +313,13 @@
    "data": {
     "team": "us",
     "result": "goal",
-    "player": 11
+    "player": 11,
+    "x": 20.0,
+    "y": 2.0,
+    "assists": [
+     14,
+     5
+    ]
    }
   },
   {
@@ -355,7 +372,9 @@
    "data": {
     "team": "them",
     "result": "blocked",
-    "opponent_number": 8
+    "opponent_number": 8,
+    "x": -15.0,
+    "y": -4.0
    }
   },
   {
@@ -409,7 +428,9 @@
    "data": {
     "team": "us",
     "result": "missed",
-    "player": 9
+    "player": 9,
+    "x": 19.0,
+    "y": -5.0
    }
   },
   {
@@ -447,7 +468,9 @@
    "data": {
     "team": "us",
     "result": "saved",
-    "player": 17
+    "player": 17,
+    "x": 21.0,
+    "y": -1.0
    }
   },
   {

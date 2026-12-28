@@ -22,6 +22,7 @@ export function App() {
         <Route path="/" element={<GamesPage />} />
         <Route path="/team" element={<TeamPage />} />
         <Route path="/games/:id/:tab" element={<GamePage key={gameId} />} />
+        <Route path="/games/:id/players/:playerId" element={<GamePage key={gameId} tab="players" />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </>

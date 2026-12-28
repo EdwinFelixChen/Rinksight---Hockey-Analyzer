@@ -2,24 +2,12 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, message } from "../api";
 import { clock, plural, POSITIONS } from "../format";
-import type { Clip, Game, PlayerRow, Report, Shots } from "../types";
-import { ClipViewer } from "./ClipViewer";
+import type { Clip, Game, Report, Shots } from "../types";
+import { ClipPlayer } from "./ClipPlayer";
+import { ShotMap } from "./ShotMap";
+import { chances, onGoal, PLAYER_STATS, withResult } from "./stats";
 
-type Watching = { title: string; clips: Clip[] };
-
-const onGoal = (shots: Shots) => shots.clips.filter((c) => c.result === "goal" || c.result === "saved");
-const withResult = (shots: Shots, result: string) => shots.clips.filter((c) => c.result === result);
-
-/** To add a stat to the table, add a column here. */
-const COLUMNS: { label: string; value: (p: PlayerRow) => number; show?: (p: PlayerRow) => string; clips: (p: PlayerRow) => Clip[] }[] = [
-  { label: "Ice time", value: (p) => p.ice_time, show: (p) => (p.ice_time_estimated ? "about " : "") + clock(p.ice_time), clips: (p) => p.shifts },
-  { label: "Shifts", value: (p) => p.shifts.length, clips: (p) => p.shifts },
-  { label: "Average shift", value: (p) => p.average_shift, show: (p) => clock(p.average_shift), clips: (p) => p.shifts },
-  { label: "Puck time", value: (p) => p.puck_time, show: (p) => clock(p.puck_time), clips: (p) => p.puck },
-  { label: "Times with puck", value: (p) => p.puck.length, clips: (p) => p.puck },
-  { label: "Shots on goal", value: (p) => p.shots.on_goal, clips: (p) => onGoal(p.shots) },
-  { label: "Goals", value: (p) => p.shots.goals, clips: (p) => withResult(p.shots, "goal") },
-];
+type Watching = { title: string; clips: Clip[]; startAt?: number };
 
 export function ReportScreen({ game, onChecked }: { game: Game; onChecked: (checked: boolean) => void }) {
   const [report, setReport] = useState<Report>();
@@ -27,14 +15,32 @@ export function ReportScreen({ game, onChecked }: { game: Game; onChecked: (chec
   const [watching, setWatching] = useState<Watching>();
   const [sort, setSort] = useState({ column: 0, down: true });
 
-  useEffect(() => void api.report(game.id).then(setReport).catch((e) => setError(message(e))), [game.id]);
+  useEffect(
+    () =>
+      void api
+        .report(game.id)
+        .then(setReport)
+        .catch((e) => setError(message(e))),
+    [game.id],
+  );
 
   if (error) return <p className="error">{error}</p>;
   if (!report) return null;
-  if (watching) return <ClipViewer gameId={game.id} {...watching} onBack={() => setWatching(undefined)} />;
+  if (watching)
+    return (
+      <>
+        <div>
+          <button className="link" onClick={() => setWatching(undefined)}>
+            Back to the report
+          </button>
+          <h1>{watching.title}</h1>
+        </div>
+        <ClipPlayer game={game} periods={report.periods} clips={watching.clips} startAt={watching.startAt} />
+      </>
+    );
 
   const rows = [...report.players].sort((a, b) => {
-    const { value } = COLUMNS[sort.column];
+    const { value } = PLAYER_STATS[sort.column];
     return (value(b) - value(a)) * (sort.down ? 1 : -1) || a.number - b.number;
   });
   const { us, them, issues } = report;
@@ -62,45 +68,58 @@ export function ReportScreen({ game, onChecked }: { game: Game; onChecked: (chec
         </section>
       ) : (
         <>
-          <section>
-            <h2>Shots</h2>
-            <table className="versus">
-              <thead>
-                <tr>
-                  <th>{game.team_name}</th>
-                  <th aria-label="Stat" />
-                  <th>{game.opponent}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {[
-                  ["Goals", (s: Shots) => withResult(s, "goal")] as const,
-                  ["Shots on goal", onGoal] as const,
-                  ["Missed shots", (s: Shots) => withResult(s, "missed")] as const,
-                  ["Blocked shots", (s: Shots) => withResult(s, "blocked")] as const,
-                ].map(([label, pick]) => (
-                  <tr key={label}>
-                    <td>
-                      <Number text={String(pick(us).length)} label={`${game.team_name} ${label}`} clips={pick(us)} onWatch={watch} />
-                    </td>
-                    <th scope="row">{label}</th>
-                    <td>
-                      <Number text={String(pick(them).length)} label={`${game.opponent} ${label}`} clips={pick(them)} onWatch={watch} />
-                    </td>
+          <div className="columns">
+            <section className="wide">
+              <h2>Shot map</h2>
+              <ShotMap
+                us={us.clips}
+                them={them.clips}
+                names={{ us: game.team_name, them: game.opponent }}
+                onWatch={(team, i) => setWatching({ title: `${team === "us" ? game.team_name : game.opponent} shots`, clips: report[team].clips, startAt: i })}
+              />
+            </section>
+            <section className="side">
+              <h2>Shots</h2>
+              <table className="versus">
+                <thead>
+                  <tr>
+                    <th>{game.team_name}</th>
+                    <th aria-label="Stat" />
+                    <th>{game.opponent}</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </section>
+                </thead>
+                <tbody>
+                  {[
+                    ["Goals", (s: Shots) => withResult(s, "goal")] as const,
+                    ["Shots on goal", onGoal] as const,
+                    ["Scoring chances", chances] as const,
+                    ["Missed shots", (s: Shots) => withResult(s, "missed")] as const,
+                    ["Blocked shots", (s: Shots) => withResult(s, "blocked")] as const,
+                  ].map(([label, pick]) => (
+                    <tr key={label}>
+                      <td>
+                        <Number text={String(pick(us).length)} label={`${game.team_name} ${label}`} clips={pick(us)} onWatch={watch} />
+                      </td>
+                      <th scope="row">{label}</th>
+                      <td>
+                        <Number text={String(pick(them).length)} label={`${game.opponent} ${label}`} clips={pick(them)} onWatch={watch} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {report.periods.length > 1 && <ShotsByPeriod report={report} names={[game.team_name, game.opponent]} />}
+            </section>
+          </div>
           <section>
             <h2>Players</h2>
             <div className="scroll">
-              <table style={{ minWidth: 900 }}>
+              <table style={{ minWidth: 1080 }}>
                 <thead>
                   <tr>
                     <th>Player</th>
                     <th>Position</th>
-                    {COLUMNS.map((c, i) => (
+                    {PLAYER_STATS.map((c, i) => (
                       <th key={c.label} aria-sort={sort.column === i ? (sort.down ? "descending" : "ascending") : undefined}>
                         <button className="sort" onClick={() => setSort({ column: i, down: sort.column === i ? !sort.down : true })}>
                           {c.label} <span aria-hidden>{sort.column === i && (sort.down ? "↓" : "↑")}</span>
@@ -113,10 +132,12 @@ export function ReportScreen({ game, onChecked }: { game: Game; onChecked: (chec
                   {rows.map((p) => (
                     <tr key={p.id}>
                       <th scope="row">
-                        {p.number} {p.name}
+                        <Link to={`/games/${game.id}/players/${p.id}`}>
+                          {p.number} {p.name}
+                        </Link>
                       </th>
                       <td>{POSITIONS[p.position]}</td>
-                      {COLUMNS.map((c) => (
+                      {PLAYER_STATS.map((c) => (
                         <td key={c.label}>
                           <Number text={c.show?.(p) ?? String(c.value(p))} label={`#${p.number} ${p.name}: ${c.label}`} clips={c.clips(p)} onWatch={watch} />
                         </td>
@@ -127,7 +148,8 @@ export function ReportScreen({ game, onChecked }: { game: Game; onChecked: (chec
               </table>
             </div>
             <p className="quiet">
-              Ice time and puck time only count live play, from faceoff to whistle. This video has {clock(report.live_time)} of it.
+              A scoring chance is a goal, or a shot from the slot that was saved or missed. Ice time and puck time only count live play, from faceoff to
+              whistle. This video has {clock(report.live_time)} of it.
               {report.players.some((p) => p.ice_time_estimated) && " “About” means a line change happened off camera, so the time is an estimate."}
             </p>
           </section>
@@ -137,10 +159,41 @@ export function ReportScreen({ game, onChecked }: { game: Game; onChecked: (chec
   );
 }
 
+function ShotsByPeriod({ report, names }: { report: Report; names: [string, string] }) {
+  const count = (shots: Shots, period: number) => onGoal(shots).filter((c) => c.period === period).length;
+  return (
+    <table className="periods">
+      <thead>
+        <tr>
+          <th>Shots on goal</th>
+          {report.periods.map((_, i) => (
+            <th key={i}>P{i + 1}</th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {[report.us, report.them].map((shots, team) => (
+          <tr key={team}>
+            <th scope="row">{names[team]}</th>
+            {report.periods.map((_, i) => (
+              <td key={i}>{count(shots, i + 1)}</td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 function Number(props: { text: string; label: string; clips: Clip[]; onWatch: (title: string, clips: Clip[]) => void }) {
   if (!props.clips.length) return <span>{props.text}</span>;
   return (
-    <button className="number" title={`Watch ${plural(props.clips.length, "clip")}`} aria-label={`${props.text}, ${props.label}`} onClick={() => props.onWatch(props.label, props.clips)}>
+    <button
+      className="number"
+      title={`Watch ${plural(props.clips.length, "clip")}`}
+      aria-label={`${props.text}, ${props.label}`}
+      onClick={() => props.onWatch(props.label, props.clips)}
+    >
       {props.text}
     </button>
   );

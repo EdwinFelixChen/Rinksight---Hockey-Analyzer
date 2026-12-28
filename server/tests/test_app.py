@@ -5,6 +5,7 @@ import time
 import pytest
 
 from rinksight.config import SAMPLE_DIR, game_dir
+from rinksight.models import Session, Tag
 from rinksight.video import ffmpeg
 
 
@@ -94,6 +95,10 @@ def test_tag_edit_delete_and_undo_all_the_way_back(client, game):
         {"kind": "change", "t": 1, "data": {"on": [], "off": []}},
         {"kind": "shot", "t": 1, "data": {"team": "them", "result": "saved", "player_id": 1}},
         {"kind": "shot", "t": 1, "data": {"team": "us", "result": "nice"}},
+        {"kind": "shot", "t": 1, "data": {"team": "us", "result": "saved", "x": 5}},
+        {"kind": "shot", "t": 1, "data": {"team": "us", "result": "saved", "x": 50, "y": 0}},
+        {"kind": "shot", "t": 1, "data": {"team": "them", "result": "goal", "assists": [1]}},
+        {"kind": "period", "t": 1, "data": {"attack": "up"}},
         {"kind": "dance", "t": 1, "data": {}},
     ],
 )
@@ -115,6 +120,26 @@ def test_a_player_with_tags_stays_on_the_game(client, game):
     assert client.patch(game["url"], json={"player_ids": [ids[5]]}).status_code == 409
     assert client.patch(game["url"], json={"player_ids": [ids[5], ids[17]]}).status_code == 200
     assert client.delete(f"/api/players/{ids[17]}").status_code == 409
+
+
+def test_shots_saved_before_locations_existed_still_open(client, game):
+    with Session() as db:
+        db.add(Tag(game_id=game["id"], kind="shot", t=2, data={"team": "us", "result": "saved", "player_id": game["ids"][17], "opponent_number": None}))
+        db.commit()
+    tag = client.get(game["url"] + "/tags").json()["tags"][0]
+    assert tag["data"]["x"] is None and tag["data"]["assists"] == []
+    assert client.get(game["url"] + "/report").json()["us"]["on_goal"] == 1
+    assert client.post(game["url"] + "/tags", json={"kind": "play_start", "t": 1}).status_code == 200
+
+
+def test_a_player_can_be_compared_across_games(client, game):
+    bell = game["ids"][17]
+    client.post(game["url"] + "/tags", json={"kind": "change", "t": 0, "data": {"on": [bell]}})
+    client.post(game["url"] + "/tags", json={"kind": "play_start", "t": 1})
+    client.post(game["url"] + "/tags", json={"kind": "play_stop", "t": 6})
+    games = client.get(f"{game['url']}/players/{bell}/games").json()
+    assert [(g["opponent"], g["ice_time"], g["shifts"]) for g in games] == [("Wolves", 5, 1)]
+    assert client.get(f"{game['url']}/players/999/games").status_code == 404
 
 
 def test_deleting_a_game_removes_its_video_and_tags(client, game):
@@ -149,3 +174,5 @@ def test_sample_game_matches_the_animation(client):
     )
     assert (report["us"]["on_goal"], report["us"]["missed"]) == (3, 1)
     assert (report["them"]["on_goal"], report["them"]["blocked"]) == (1, 1)
+    assert (report["us"]["chances"], report["them"]["chances"]) == (4, 0)
+    assert {n for n, r in rows.items() if r["assists"]} == {5, 14}

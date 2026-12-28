@@ -11,6 +11,7 @@ import json
 import math
 import random
 import subprocess
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -47,15 +48,21 @@ PLAY = [(3.0, 51.5), (57.0, 82.6)]
 CHANGES = [(0.5, [31] + FIRST, []), (30.0, SECOND, FIRST), (54.0, FIRST, SECOND)]
 
 
+ASSISTS = {50.4: [14, 5]}  # by the time of the goal
+
+
 def tags() -> list[dict]:
-    out = [{"kind": k, "t": t, "data": {}} for a, b in PLAY for k, t in (("play_start", a), ("play_stop", b))]
+    out = [{"kind": "period", "t": 0, "data": {"attack": "right"}}]
+    out += [{"kind": k, "t": t, "data": {}} for a, b in PLAY for k, t in (("play_start", a), ("play_stop", b))]
     out += [{"kind": "change", "t": t, "data": {"on": on, "off": off}} for t, on, off in CHANGES]
     for start, end, who, *_ in TOUCHES:
         data = {"holder": "player", "player": who} if who > 0 else {"holder": "opponent"}
         out += [{"kind": "puck", "t": start, "data": data}, {"kind": "puck", "t": end, "data": {"holder": "loose"}}]
     for t, team, who, result, *_ in SHOTS:
         shooter = {"player": who} if team == "us" else {"opponent_number": who}
-        out.append({"kind": "shot", "t": t, "data": {"team": team, "result": result, **shooter}})
+        x, y = puck_at(t)
+        extra = {"assists": ASSISTS[t]} if t in ASSISTS else {}
+        out.append({"kind": "shot", "t": t, "data": {"team": team, "result": result, **shooter, "x": round(x, 1), "y": round(y, 1), **extra}})
     return sorted(out, key=lambda tag: tag["t"])
 
 
@@ -224,7 +231,8 @@ def film(path: Path) -> None:
 
 
 if __name__ == "__main__":
-    film(HERE / "sample-game.mp4")
+    if "--tags-only" not in sys.argv:
+        film(HERE / "sample-game.mp4")
     (HERE / "sample-game.json").write_text(
         json.dumps(
             {

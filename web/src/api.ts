@@ -1,4 +1,4 @@
-import type { Game, Issue, Player, Report, Tag, TagBody, TagSaved, Team } from "./types";
+import type { Game, Issue, Player, PlayerGame, Report, Tag, TagBody, TagSaved, Team } from "./types";
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   let response: Response;
@@ -49,6 +49,7 @@ export const api = {
   deleteTag: (id: number, tagId: number) => call<TagSaved>("DELETE", `/games/${id}/tags/${tagId}`),
   undo: (id: number) => call<TagSaved>("POST", `/games/${id}/undo`),
   report: (id: number) => call<Report>("GET", `/games/${id}/report`),
+  playerGames: (id: number, playerId: number) => call<PlayerGame[]>("GET", `/games/${id}/players/${playerId}/games`),
 
   /** Uses XMLHttpRequest because fetch can't report upload progress. */
   uploadVideo: (id: number, file: File, onProgress: (share: number) => void) =>
