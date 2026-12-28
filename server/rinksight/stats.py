@@ -7,14 +7,19 @@ Product Specification:
   Shift      from coming on to going off; a whistle doesn't end it
   Puck time  from getting the puck to losing it, while play is live
   On goal    a goal or a saved shot
+  Chance     any goal, or a shot on goal or missed shot from the slot
 """
 
 from dataclasses import dataclass, field
 
-# At the same instant, a whistle comes before a change, and a change before the faceoff.
-ORDER = {"play_stop": 0, "change": 1, "play_start": 2, "puck": 3, "shot": 4}
+# At the same instant, a whistle ends the period, then players change, then the puck drops.
+ORDER = {"play_stop": 0, "period": 1, "change": 2, "play_start": 3, "puck": 4, "shot": 5}
 
 LONG_SHIFT = 180.0  # seconds of live play; longer probably means a missed line change
+
+# In front of the net, from the tops of the circles to the goal line, between the faceoff dots. In metres.
+SLOT_START, SLOT_END, SLOT_HALF_WIDTH = 16.5, 27.1, 6.7
+
 RESULTS = {"goal": "Goal", "saved": "Saved", "missed": "Missed", "blocked": "Blocked"}
 
 
@@ -50,6 +55,7 @@ class Timeline:
     live: list[tuple[float, float]] = field(default_factory=list)
     shifts: dict[int, list[Span]] = field(default_factory=dict)
     puck: dict[int, list[Span]] = field(default_factory=dict)
+    periods: list[float] = field(default_factory=list)  # when each one starts
     issues: list[dict] = field(default_factory=list)
 
 
@@ -102,6 +108,19 @@ def read_tags(players: list[PlayerInfo], tags: list[TagInfo], duration: float) -
                 play_since = None
             let_go(tag.t)
 
+        elif tag.kind == "period":
+            if play_since is not None:
+                flag(tag, "A new period starts, but there was no whistle to end the last one.")
+                line.live.append((play_since, tag.t))
+                play_since = None
+            let_go(tag.t)
+            if line.periods:  # everyone's shift ends with the period, but the first lineup may be tagged early
+                for pid, span in on_ice.items():
+                    span.end = tag.t
+                    line.shifts[pid].append(span)
+                on_ice.clear()
+            line.periods.append(tag.t)
+
         elif tag.kind == "change":
             for pid in data["off"]:
                 if pid not in on_ice:
@@ -131,12 +150,17 @@ def read_tags(players: list[PlayerInfo], tags: list[TagInfo], duration: float) -
                     flag(tag, f"{number[pid]} has the puck but isn't on the ice.")
                 holding = (pid, Span(tag.t, tag.t, tag.id))
 
-        elif tag.kind == "shot" and data["team"] == "us":
+        elif tag.kind == "shot":
+            if data["x"] is None:
+                flag(tag, "This shot has no location, so it isn't on the shot map.")
             pid = data["player_id"]
-            if pid is None:
+            if data["team"] == "us" and pid is None:
                 flag(tag, "We took a shot, but we don't know who.")
-            elif pid not in on_ice:
+            elif pid is not None and pid not in on_ice:
                 flag(tag, f"{number[pid]} takes a shot but isn't on the ice.")
+            for helper in data["assists"]:
+                if helper not in on_ice:
+                    flag(tag, f"{number[helper]} gets an assist but isn't on the ice.")
 
     # The end of the video ends whatever is still going on.
     let_go(duration)
@@ -169,6 +193,16 @@ def clip(start: float, end: float, before: float, after: float, duration: float,
     return {"start": round(max(0.0, start - before), 3), "end": round(min(duration, end + after), 3), "t": start, **rest}
 
 
+def is_chance(shot: dict) -> bool:
+    """Expects a location already turned so that we attack right and they attack left."""
+    if shot["result"] == "goal":
+        return True
+    if shot["result"] == "blocked" or shot["x"] is None:
+        return False
+    x = shot["x"] if shot["team"] == "us" else -shot["x"]
+    return SLOT_START <= x <= SLOT_END and abs(shot["y"]) <= SLOT_HALF_WIDTH
+
+
 def shot_summary(shots: list[dict]) -> dict:
     results = [shot["result"] for shot in shots]
     return {
@@ -176,6 +210,7 @@ def shot_summary(shots: list[dict]) -> dict:
         "on_goal": results.count("goal") + results.count("saved"),
         "missed": results.count("missed"),
         "blocked": results.count("blocked"),
+        "chances": sum(shot["chance"] for shot in shots),
         "clips": shots,
     }
 
@@ -184,21 +219,30 @@ def build_report(players: list[PlayerInfo], tags: list[TagInfo], duration: float
     line = read_tags(players, tags, duration)
     by_id = {p.id: p for p in players}
 
+    starts = line.periods[1:]  # anything before the second period belongs to the first
     shots: dict[str, list[dict]] = {"us": [], "them": []}
-    for tag in in_order(tags):
+    ordered = in_order(tags)
+    attack = next((tag.data["attack"] for tag in ordered if tag.kind == "period"), "right")
+    for tag in ordered:
+        if tag.kind == "period":
+            attack = tag.data["attack"]
         if tag.kind != "shot":
             continue
-        data = tag.data
+        data = dict(tag.data)
+        if attack == "left" and data["x"] is not None:
+            data["x"], data["y"] = -data["x"], -data["y"]
         if data["team"] == "us":
             shooter = by_id.get(data["player_id"])
             who = f"#{shooter.number} {shooter.name}" if shooter else "Unknown player"
         else:
             who = "Opponent" if data["opponent_number"] is None else f"Opponent #{data['opponent_number']}"
+        helpers = ", ".join(f"#{by_id[pid].number}" for pid in data["assists"])
         shots[data["team"]].append(
             clip(
                 tag.t, tag.t, 5, 3, duration,
-                tag_id=tag.id, player_id=data["player_id"], result=data["result"],
-                label=f"{RESULTS[data['result']]}: {who}",
+                tag_id=tag.id, player_id=data["player_id"], result=data["result"], assists=data["assists"],
+                x=data["x"], y=data["y"], chance=is_chance(data), period=1 + sum(tag.t >= start for start in starts),
+                label=f"{RESULTS[data['result']]}: {who}" + (f", assisted by {helpers}" if helpers else ""),
             )
         )  # fmt: skip
 
@@ -223,11 +267,13 @@ def build_report(players: list[PlayerInfo], tags: list[TagInfo], duration: float
                     for i, s in enumerate(puck, 1)
                 ],
                 "shots": shot_summary([s for s in shots["us"] if s["player_id"] == p.id]),
+                "assists": [s for s in shots["us"] if p.id in s["assists"]],
             }
         )  # fmt: skip
 
     return {
         "live_time": round(sum(b - a for a, b in line.live), 2),
+        "periods": line.periods or [0.0],
         "us": shot_summary(shots["us"]),
         "them": shot_summary(shots["them"]),
         "players": rows,

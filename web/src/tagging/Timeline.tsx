@@ -45,5 +45,5 @@ export function Timeline({ tags, duration, time, onSeek }: { tags: Tag[]; durati
 function markClass(tag: Tag): string {
   if (tag.kind === "shot") return tag.data.result === "goal" ? "goal" : "shot";
   if (tag.kind === "puck") return tag.data.holder === "player" ? "puck" : "none";
-  return tag.kind;
+  return tag.kind; // "change" or "period"
 }

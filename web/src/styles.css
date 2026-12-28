@@ -139,3 +139,41 @@ tbody tr:hover > * { background: #f6f8ff; }
 .key.puck { background: #8fb0ff; }
 .key.shot { background: #fff; }
 .key.goal { background: var(--orange); }
+.timeline .period { top: 0; height: 100%; background: #fff; opacity: .5; }
+
+/* Shot maps */
+.rink { display: block; width: 100%; height: auto; }
+.rink.pick { cursor: crosshair; }
+.spot { fill: var(--orange); stroke: var(--ink); stroke-width: .25; }
+.ends { display: flex; justify-content: space-between; font-size: 15px; font-weight: 600; min-height: 24px; }
+.shot { stroke-width: .28; stroke-linecap: round; }
+.shot.us { --shot: var(--blue); }
+.shot.them { --shot: #a3131f; }
+.shot .solid { fill: var(--shot); stroke: #fff; stroke-width: .12; }
+.shot .open { fill: none; stroke: var(--shot); }
+.rink .shot { cursor: pointer; }
+.rink .shot:hover, .rink .shot:focus-visible { --shot: var(--orange); outline: none; }
+.rink .shot:focus-visible circle:first-of-type { stroke: var(--orange); }
+.legend-item { white-space: nowrap; margin-right: 14px; }
+.legend-item svg { width: 16px; height: 16px; vertical-align: -2px; margin-right: 5px; }
+.periods { margin-top: 16px; }
+
+/* Player pages */
+.chips a.chip { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; color: inherit; text-decoration: none; }
+.chips a.chip.on { color: #fff; }
+.player-name { display: flex; align-items: center; gap: 18px; }
+.player-name > span { font: var(--display); font-size: 84px; line-height: .85; color: var(--blue); }
+.player-name p { margin-top: 2px; }
+.stat-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; border-block: 1px solid var(--line); padding: 10px 0; }
+.stat { display: flex; flex-direction: column; justify-content: flex-start; border: 0; background: none; text-align: left; padding: 8px 10px; border-radius: 8px; }
+.stat b { display: block; font: var(--display); font-size: 32px; }
+.stat span { font-size: 15px; color: var(--quiet); }
+button.stat b { color: var(--blue); }
+button.stat:hover { background: #f3f6ff; }
+button.stat.on { background: var(--blue-soft); }
+.strip { position: relative; height: 26px; border-radius: 6px; background: #e8edf0; overflow: hidden; }
+.strip > * { position: absolute; top: 0; height: 100%; }
+.strip .period { border-left: 2px solid var(--edge); padding-left: 4px; font-size: 13px; color: var(--quiet); line-height: 26px; }
+.strip .period:first-child { border: 0; }
+.strip button { top: 6px; height: 14px; min-width: 5px; border: 0; border-radius: 3px; padding: 0; background: #8fb0ff; }
+.strip button:hover, .strip button.on { background: var(--blue); }

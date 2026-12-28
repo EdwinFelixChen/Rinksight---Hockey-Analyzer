@@ -17,6 +17,10 @@ async function goTo(page: Page, t: number) {
   );
 }
 const twoDigits = (n: number) => String(n).padStart(2, "0");
+async function clickRink(page: Page, x: number, y: number) {
+  const box = (await page.locator(".rink.pick").boundingBox())!;
+  await page.locator(".rink.pick").click({ position: { x: ((x + 31) / 62) * box.width, y: ((y + 13.5) / 27) * box.height } });
+}
 const saved = (page: Page, count: number) => expect(page.getByRole("heading", { name: `${count} tag` })).toBeVisible();
 const row = (page: Page, player: string) => page.getByRole("row", { name: new RegExp(`^${player}`) });
 
@@ -38,8 +42,10 @@ test("upload, tag everything from the keyboard, and get the right report", async
   await expect.poll(() => page.locator("video").evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThan(2);
 
   // 1. Line changes, faceoffs and whistles
+  await page.keyboard.press("p");
+  await saved(page, 1);
   const step = (kinds: string[]) => sample.tags.filter((tag: any) => kinds.includes(tag.kind));
-  let count = 0;
+  let count = 1;
   for (const tag of step(["play_start", "play_stop", "change"])) {
     await goTo(page, tag.t);
     if (tag.kind === "change") {
@@ -67,6 +73,9 @@ test("upload, tag everything from the keyboard, and get the right report", async
     await page.keyboard.press(tag.data.team === "us" ? "s" : "a");
     await page.keyboard.type(String(tag.data.player ?? tag.data.opponent_number)); // one digit, then a letter straight away
     await page.keyboard.press(LETTER[tag.data.result]);
+    for (const n of tag.data.assists ?? []) await page.keyboard.type(twoDigits(n));
+    await clickRink(page, tag.data.x, tag.data.y); // saves the shot, unless it is our goal
+    if (tag.data.assists) await page.keyboard.press("Enter");
     await saved(page, ++count);
   }
   await expect(page.getByText("Nothing looks wrong.")).toBeVisible();
@@ -79,9 +88,18 @@ test("upload, tag everything from the keyboard, and get the right report", async
   // The report matches what the animation's script says happened
   await page.getByRole("link", { name: "Report" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("My team 1, Wolves 0");
-  // ice time, shifts, average shift, puck time, times with puck, shots on goal, goals
-  await expect(row(page, "17 Bell").getByRole("cell")).toHaveText(["Forward", "0:53", "2", "0:26", "0:06", "2", "1", "0"]);
-  await expect(row(page, "11 Hayes").getByRole("cell")).toHaveText(["Forward", "0:22", "1", "0:22", "0:02", "1", "1", "1"]);
+  // ice time, shifts, average shift, puck time, times with puck, shots on goal, chances, goals, assists
+  await expect(row(page, "17 Bell").getByRole("cell")).toHaveText(["Forward", "0:53", "2", "0:26", "0:06", "2", "1", "1", "0", "0"]);
+  await expect(row(page, "11 Hayes").getByRole("cell")).toHaveText(["Forward", "0:22", "1", "0:22", "0:02", "1", "1", "1", "1", "0"]);
+
+  await expect(row(page, "14 Dubois").getByRole("cell").last()).toHaveText("1");
+  await expect(page.locator(".rink .shot")).toHaveCount(6);
+
+  // Every mark on the map opens its own clip
+  await page.getByRole("button", { name: "Goal: #11 Hayes, assisted by #14, #5" }).click();
+  await expect(page.getByRole("heading", { name: "Goal: #11 Hayes" })).toBeVisible();
+  await expect.poll(() => page.locator("video").evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(45);
+  await page.getByRole("button", { name: "Back to the report" }).click();
 
   // A number opens its clips, and they play one after another
   await row(page, "17 Bell").getByRole("button", { name: /Puck time/ }).click();
@@ -137,5 +155,29 @@ test("tagging while the video plays, fixing mistakes, and undo", async ({ page }
   await expect(page.getByRole("button", { name: "9 Tremblay" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("heading", { name: "Line change", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
-  await saved(page, 7);
+  await saved(page, 8);
+});
+
+test("player page, and switching direction turns the shots around", async ({ page }) => {
+  const game = await (await page.request.post("/api/sample")).json();
+  await page.goto(`/games/${game.id}/report`);
+  await page.getByRole("link", { name: "9 Tremblay" }).click();
+  await expect(page.getByRole("heading", { name: "Tremblay" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "2 clips" })).toBeVisible();
+  await expect(page.locator(".strip button")).toHaveCount(2);
+  await expect(page.getByRole("button", { name: "1 Scoring chances" })).toBeVisible();
+  await expect(page.getByRole("row", { name: /Wolves/ })).toContainText("0:53");
+  await page.getByRole("button", { name: "Missed: #9 Tremblay" }).first().click();
+  await expect(page.getByRole("heading", { name: "All shots" })).toBeVisible();
+  await expect.poll(() => page.locator("video").evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(67);
+
+  const chances = async () => (await (await page.request.get(`/api/games/${game.id}/report`)).json()).us.chances;
+  expect(await chances()).toBe(4);
+  await page.getByRole("link", { name: "Tag", exact: true }).click();
+  await page.getByRole("button", { name: "Switch direction" }).click();
+  await expect(page.getByText("← left")).toBeVisible();
+  expect(await chances()).toBe(1); // only the goal
+  await page.getByRole("button", { name: /^Undo/ }).click();
+  await expect(page.getByText("right →")).toBeVisible();
+  expect(await chances()).toBe(4);
 });

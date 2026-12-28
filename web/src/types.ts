@@ -32,10 +32,16 @@ export type ShotData = {
   result: Result;
   player_id: number | null;
   opponent_number: number | null;
+  /** Metres from centre ice, as seen in the video. */
+  x: number | null;
+  y: number | null;
+  assists: number[];
 };
+export type Side = "left" | "right";
 
 export type TagBody =
   | { kind: "play_start" | "play_stop"; t: number; data: Record<string, never> }
+  | { kind: "period"; t: number; data: { attack: Side } }
   | { kind: "change"; t: number; data: ChangeData }
   | { kind: "puck"; t: number; data: PuckData }
   | { kind: "shot"; t: number; data: ShotData };
@@ -52,9 +58,10 @@ export type Clip = {
   label: string;
   seconds?: number;
   estimated?: boolean;
-  result?: Result;
 };
-export type Shots = { goals: number; on_goal: number; missed: number; blocked: number; clips: Clip[] };
+/** Here x and y are turned so that we always attack to the right. */
+export type ShotClip = Clip & { result: Result; chance: boolean; period: number; x: number | null; y: number | null };
+export type Shots = { goals: number; on_goal: number; missed: number; blocked: number; chances: number; clips: ShotClip[] };
 export type PlayerRow = Player & {
   ice_time: number;
   ice_time_estimated: boolean;
@@ -63,5 +70,20 @@ export type PlayerRow = Player & {
   shifts: Clip[];
   puck: Clip[];
   shots: Shots;
+  assists: ShotClip[];
 };
-export type Report = { live_time: number; us: Shots; them: Shots; players: PlayerRow[]; issues: Issue[] };
+export type Report = { live_time: number; periods: number[]; us: Shots; them: Shots; players: PlayerRow[]; issues: Issue[] };
+
+export type PlayerGame = {
+  id: number;
+  opponent: string;
+  played_on: string;
+  checked: boolean;
+  ice_time: number;
+  ice_time_estimated: boolean;
+  shifts: number;
+  puck_time: number;
+  on_goal: number;
+  goals: number;
+  assists: number;
+};

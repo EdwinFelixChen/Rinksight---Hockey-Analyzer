@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api, message } from "../api";
 import { plural, preciseClock } from "../format";
-import type { Game, Issue, Result, Tag, TagBody, TagSaved } from "../types";
-import { Editor, RESULTS, type Draft } from "./Editor";
+import type { Game, Issue, Result, Side, Tag, TagBody, TagSaved } from "../types";
+import { Editor, RESULTS, type Draft, type ShotChange } from "./Editor";
 import { ChangePanel, PuckPanel, ShotPanel } from "./Panels";
 import { describe, inOrder, momentAt, togglePlayer } from "./state";
 import { Timeline } from "./Timeline";
@@ -11,13 +11,14 @@ import { useNumberEntry } from "./useNumberEntry";
 import { usePlayer } from "./usePlayer";
 
 const STEPS = [
-  { id: "change", label: "1. Line changes", kinds: ["play_start", "play_stop", "change"] },
+  { id: "change", label: "1. Line changes", kinds: ["period", "play_start", "play_stop", "change"] },
   { id: "puck", label: "2. Puck", kinds: ["puck"] },
   { id: "shot", label: "3. Shots", kinds: ["shot"] },
 ] as const;
 type Step = (typeof STEPS)[number]["id"];
 const stepFor = (tag: Tag): Step => (tag.kind === "puck" || tag.kind === "shot" ? tag.kind : "change");
 
+const opposite = (side: Side): Side => (side === "left" ? "right" : "left");
 const RESULT_KEYS: Record<string, Result> = { g: "goal", v: "saved", m: "missed", b: "blocked" };
 
 export function TagScreen({ game }: { game: Game }) {
@@ -128,7 +129,27 @@ export function TagScreen({ game }: { game: Game }) {
 
   const startShot = (team: "us" | "them") => {
     setStep("shot");
-    open({ kind: "shot", t: player.now(), data: { team, result: null, player_id: undefined, opponent_number: null } });
+    open({ kind: "shot", t: player.now(), data: { team, result: null, player_id: undefined, opponent_number: null, x: null, y: null, assists: [] } });
+  };
+  /** Teams swap ends every period, so assume the other direction than last time. */
+  const startPeriod = () => {
+    const { attack, periodTag } = momentAt(ordered, player.now());
+    add({ kind: "period", t: player.now(), data: { attack: periodTag ? opposite(attack) : attack } });
+  };
+  const switchSides = () => {
+    const { attack, periodTag } = momentAt(ordered, player.now());
+    const first = ordered.find((tag) => tag.kind === "period");
+    const tag = periodTag ?? first;
+    const data = { attack: opposite(attack) };
+    if (tag) send(api.editTag(game.id, tag.id, { kind: "period", t: tag.t, data }));
+    else add({ kind: "period", t: 0, data });
+  };
+  const toggleAssist = (id: number) => {
+    if (draft?.kind !== "shot" || id === draft.data.player_id) return;
+    const { assists } = draft.data;
+    if (assists.includes(id)) updateShot({ assists: assists.filter((a) => a !== id) });
+    else if (assists.length < 2) updateShot({ assists: [...assists, id] });
+    else setError("A goal can have two assists at most. Click one to take it off first.");
   };
   const choosePlayer = (id: number, at = player.now()) => {
     setError("");
@@ -136,7 +157,9 @@ export function TagScreen({ game }: { game: Game }) {
       const onIce = momentAt(ordered, draft.t, draft.id).onIce;
       setDraft({ ...draft, data: togglePlayer(draft.data, id, onIce) });
     } else if (draft?.kind === "shot") {
-      updateShot({ player_id: id });
+      // Once a goal has its scorer, the next numbers typed are the assists.
+      if (draft.data.team === "us" && draft.data.result === "goal" && draft.data.player_id !== undefined) toggleAssist(id);
+      else updateShot({ player_id: id });
     } else if (draft?.kind === "puck") {
       setDraft({ ...draft, data: { holder: "player", player_id: id } });
     } else if (step === "change") {
@@ -149,14 +172,16 @@ export function TagScreen({ game }: { game: Game }) {
     if (draft?.kind === "puck") setDraft({ ...draft, data: { holder, player_id: null } });
     else add({ kind: "puck", t: player.now(), data: { holder, player_id: null } });
   };
-  /** A new shot saves itself as soon as it has a shooter and a result. */
-  const updateShot = (change: { player_id?: number | null; opponent_number?: number | null; result?: Result }) => {
+  /** A new shot saves itself once it has a shooter, a result and a place. Our goals wait, in case there are assists. */
+  const updateShot = (change: ShotChange) => {
     if (draft?.kind !== "shot") return;
     setError("");
     const next = { ...draft, data: { ...draft.data, ...change } };
+    const ourGoal = next.data.team === "us" && next.data.result === "goal";
+    if (!ourGoal) next.data.assists = [];
     setDraft(next);
     const known = next.data.team === "them" || next.data.player_id !== undefined;
-    if (!next.id && next.data.result && known) saveDraft(next);
+    if (!next.id && next.data.result && known && next.data.x !== null && !ourGoal) saveDraft(next);
   };
 
   const theirShot = draft?.kind === "shot" && draft.data.team === "them"; // their roster isn't known, so any number will do
@@ -226,6 +251,7 @@ export function TagScreen({ game }: { game: Game }) {
     if (draft) return undefined;
     if (key === "f") return () => void add({ kind: "play_start", t: player.now(), data: {} });
     if (key === "w") return () => void add({ kind: "play_stop", t: player.now(), data: {} });
+    if (key === "p") return startPeriod;
     if (key === "s") return () => startShot("us");
     if (key === "a") return () => startShot("them");
   };
@@ -291,11 +317,13 @@ export function TagScreen({ game }: { game: Game }) {
               draft={draft}
               players={game.players}
               onIce={momentAt(ordered, draft.t, draft.id).onIce}
+              attack={momentAt(ordered, draft.t).attack}
               typed={entry.typed}
               videoTime={player.time}
               onPlayer={choosePlayer}
               onHolder={chooseHolder}
               onShot={updateShot}
+              onAssist={toggleAssist}
               onChange={setDraft}
               onSeek={player.seek}
               onSave={() => saveDraft(draft)}
@@ -307,6 +335,8 @@ export function TagScreen({ game }: { game: Game }) {
               players={game.players}
               now={now}
               onPlayer={choosePlayer}
+              onPeriod={startPeriod}
+              onSwitchSides={switchSides}
               onStart={() => add({ kind: "play_start", t: player.now(), data: {} })}
               onStop={() => add({ kind: "play_stop", t: player.now(), data: {} })}
             />
@@ -348,7 +378,7 @@ export function TagScreen({ game }: { game: Game }) {
       </div>
       <p className="quiet">
         <kbd>Space</kbd> play or pause · <kbd>←</kbd> <kbd>→</kbd> 2 seconds, with <kbd>Shift</kbd> 10 · <kbd>,</kbd> <kbd>.</kbd> one frame ·{" "}
-        <kbd>[</kbd> <kbd>]</kbd> speed · <kbd>F</kbd> faceoff · <kbd>W</kbd> whistle · <kbd>S</kbd> our shot · <kbd>A</kbd> their shot (
+        <kbd>[</kbd> <kbd>]</kbd> speed · <kbd>P</kbd> period · <kbd>F</kbd> faceoff · <kbd>W</kbd> whistle · <kbd>S</kbd> our shot · <kbd>A</kbd> their shot (
         {RESULTS.map((r) => `${r.key} ${r.label.toLowerCase()}`).join(", ")})
       </p>
     </>

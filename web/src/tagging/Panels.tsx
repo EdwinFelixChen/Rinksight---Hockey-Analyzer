@@ -16,10 +16,10 @@ export function PlayerButtons(props: { players: Player[]; chosen?: (id: number) 
   );
 }
 
-export function OptionButton({ on, hint, children, onClick }: { on?: boolean; hint: string; children: ReactNode; onClick: () => void }) {
+export function OptionButton({ on, hint, children, onClick }: { on?: boolean; hint?: string; children: ReactNode; onClick: () => void }) {
   return (
     <button className={on ? "option on" : "option"} aria-pressed={on} onClick={onClick}>
-      {children} <kbd>{hint}</kbd>
+      {children} {hint && <kbd>{hint}</kbd>}
     </button>
   );
 }
@@ -29,7 +29,7 @@ export function useSides(players: Player[], onIce: Set<number>) {
   return useMemo(() => ({ on: players.filter((p) => onIce.has(p.id)), bench: players.filter((p) => !onIce.has(p.id)) }), [players, key]);
 }
 
-export function ChangePanel(props: { players: Player[]; now: Moment; onPlayer: (id: number) => void; onStart: () => void; onStop: () => void }) {
+export function ChangePanel(props: { players: Player[]; now: Moment; onPlayer: (id: number) => void; onStart: () => void; onStop: () => void; onPeriod: () => void; onSwitchSides: () => void }) {
   const { on, bench } = useSides(props.players, props.now.onIce);
   return (
     <>
@@ -44,6 +44,19 @@ export function ChangePanel(props: { players: Player[]; now: Moment; onPlayer: (
             Faceoff <kbd>F</kbd>
           </button>
         )}
+      </div>
+      <div className="row">
+        <span>
+          Period {props.now.period}, we attack <b>{props.now.attack === "left" ? "← left" : "right →"}</b>
+        </span>
+        <span className="chips">
+          <button className="chip" onClick={props.onSwitchSides}>
+            Switch direction
+          </button>
+          <button className="chip" onClick={props.onPeriod}>
+            Start period {props.now.periodTag ? props.now.period + 1 : 1} <kbd>P</kbd>
+          </button>
+        </span>
       </div>
       <p>When players change, type or click everyone who comes on or goes off.</p>
       <h3>On the ice ({on.length})</h3>
@@ -108,7 +121,7 @@ export function ShotPanel({ onStart }: { onStart: (team: "us" | "them") => void 
         </button>
       </div>
       <p className="quiet">
-        For example, <kbd>S</kbd> <kbd>1</kbd> <kbd>7</kbd> <kbd>G</kbd> is a goal by #17.
+        For example, <kbd>S</kbd> <kbd>1</kbd> <kbd>7</kbd> <kbd>V</kbd> is a shot by #17 that was saved. Then click where it was taken, and it saves.
       </p>
     </>
   );

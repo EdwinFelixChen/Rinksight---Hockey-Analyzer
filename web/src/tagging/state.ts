@@ -1,22 +1,34 @@
-import type { ChangeData, Player, PuckData, ShotData, Tag } from "../types";
+import type { ChangeData, Player, PuckData, ShotData, Side, Tag } from "../types";
 
 /** Same rule as ORDER in server/rinksight/stats.py. */
-const ORDER = { play_stop: 0, change: 1, play_start: 2, puck: 3, shot: 4 };
+const ORDER = { play_stop: 0, period: 1, change: 2, play_start: 3, puck: 4, shot: 5 };
 
 export function inOrder(tags: Tag[]): Tag[] {
   return [...tags].sort((a, b) => a.t - b.t || ORDER[a.kind] - ORDER[b.kind] || a.id - b.id);
 }
 
-export type Moment = { live: boolean; onIce: Set<number>; puck: PuckData | null };
+/** `periodTag` is the tag that started this period, if there is one. */
+export type Moment = { live: boolean; onIce: Set<number>; puck: PuckData | null; period: number; attack: Side; periodTag?: Extract<Tag, { kind: "period" }> };
 
 /** What is going on at time t, from tags already in order. `skip` leaves out the tag being edited. */
 export function momentAt(ordered: Tag[], t: number, skip?: number): Moment {
-  const now: Moment = { live: false, onIce: new Set(), puck: null };
+  // Anything before the first period tag belongs to the first period.
+  const first = ordered.find((tag) => tag.kind === "period" && tag.id !== skip);
+  const now: Moment = { live: false, onIce: new Set(), puck: null, period: 1, attack: first?.kind === "period" ? first.data.attack : "right" };
   for (const tag of ordered) {
     if (tag.t > t) break;
     if (tag.id === skip) continue;
     if (tag.kind === "play_start") now.live = true;
     else if (tag.kind === "play_stop") {
+      now.live = false;
+      now.puck = null;
+    } else if (tag.kind === "period") {
+      if (now.periodTag) {
+        now.period++;
+        now.onIce.clear();
+      }
+      now.periodTag = tag;
+      now.attack = tag.data.attack;
       now.live = false;
       now.puck = null;
     } else if (tag.kind === "change") {
@@ -40,7 +52,7 @@ export function livePlay(ordered: Tag[], duration: number): [number, number][] {
   let since: number | null = null;
   for (const tag of ordered) {
     if (tag.kind === "play_start") since ??= tag.t;
-    if (tag.kind === "play_stop" && since !== null) {
+    if ((tag.kind === "play_stop" || tag.kind === "period") && since !== null) {
       out.push([since, tag.t]);
       since = null;
     }
@@ -55,6 +67,8 @@ export function describe(tag: Tag, players: Map<number, Player>): { title: strin
   switch (tag.kind) {
     case "play_start":
       return { title: "Faceoff", detail: "Play starts" };
+    case "period":
+      return { title: "Period starts", detail: `We attack ${tag.data.attack}` };
     case "play_stop":
       return { title: "Whistle", detail: "Play stops" };
     case "change": {
@@ -67,9 +81,11 @@ export function describe(tag: Tag, players: Map<number, Player>): { title: strin
       return { title: "Puck", detail: holders[tag.data.holder] };
     }
     case "shot":
-      return { title: tag.data.team === "us" ? "Our shot" : "Their shot", detail: `${shooter(tag.data, who)}, ${tag.data.result}` };
+      return { title: tag.data.team === "us" ? "Our shot" : "Their shot", detail: `${shooter(tag.data, who)}, ${tag.data.result}${helpers(names(tag.data.assists))}` };
   }
 }
+
+const helpers = (list: string) => (list ? `, assisted by ${list}` : "");
 
 function shooter(shot: ShotData, who: (id: number | null) => string): string {
   if (shot.team === "us") return who(shot.player_id);
