@@ -1,0 +1,14 @@
+# Game video, player details and tags stay on this computer
+/data/
+*.mp4
+*.mov
+!/sample/sample-game.mp4
+
+.venv/
+__pycache__/
+.pytest_cache/
+node_modules/
+/web/dist/
+/web/test-results/
+*.tsbuildinfo
+.DS_Store

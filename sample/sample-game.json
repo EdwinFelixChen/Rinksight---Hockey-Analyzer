@@ -1,0 +1,459 @@
+{
+ "team": "Hawks (sample)",
+ "opponent": "Wolves",
+ "played_on": "2026-12-20",
+ "duration": 87.0,
+ "fps": 30,
+ "players": [
+  {
+   "number": 31,
+   "name": "Okafor",
+   "position": "G"
+  },
+  {
+   "number": 4,
+   "name": "Lindgren",
+   "position": "D"
+  },
+  {
+   "number": 7,
+   "name": "Marsh",
+   "position": "D"
+  },
+  {
+   "number": 9,
+   "name": "Tremblay",
+   "position": "F"
+  },
+  {
+   "number": 17,
+   "name": "Bell",
+   "position": "F"
+  },
+  {
+   "number": 22,
+   "name": "Novak",
+   "position": "F"
+  },
+  {
+   "number": 5,
+   "name": "Reid",
+   "position": "D"
+  },
+  {
+   "number": 27,
+   "name": "Castillo",
+   "position": "D"
+  },
+  {
+   "number": 11,
+   "name": "Hayes",
+   "position": "F"
+  },
+  {
+   "number": 14,
+   "name": "Dubois",
+   "position": "F"
+  },
+  {
+   "number": 19,
+   "name": "Kerr",
+   "position": "F"
+  }
+ ],
+ "tags": [
+  {
+   "kind": "change",
+   "t": 0.5,
+   "data": {
+    "on": [
+     31,
+     4,
+     7,
+     9,
+     17,
+     22
+    ],
+    "off": []
+   }
+  },
+  {
+   "kind": "play_start",
+   "t": 3.0,
+   "data": {}
+  },
+  {
+   "kind": "puck",
+   "t": 3.6,
+   "data": {
+    "holder": "player",
+    "player": 17
+   }
+  },
+  {
+   "kind": "puck",
+   "t": 6.4,
+   "data": {
+    "holder": "loose"
+   }
+  },
+  {
+   "kind": "puck",
+   "t": 7.0,
+   "data": {
+    "holder": "player",
+    "player": 9
+   }
+  },
+  {
+   "kind": "puck",
+   "t": 10.2,
+   "data": {
+    "holder": "loose"
+   }
+  },
+  {
+   "kind": "puck",
+   "t": 10.8,
+   "data": {
+    "holder": "player",
+    "player": 22
+   }
+  },
+  {
+   "kind": "puck",
+   "t": 13.0,
+   "data": {
+    "holder": "loose"
+   }
+  },
+  {
+   "kind": "shot",
+   "t": 13.0,
+   "data": {
+    "team": "us",
+    "result": "saved",
+    "player": 22
+   }
+  },
+  {
+   "kind": "puck",
+   "t": 14.4,
+   "data": {
+    "holder": "opponent"
+   }
+  },
+  {
+   "kind": "puck",
+   "t": 18.0,
+   "data": {
+    "holder": "loose"
+   }
+  },
+  {
+   "kind": "puck",
+   "t": 18.6,
+   "data": {
+    "holder": "opponent"
+   }
+  },
+  {
+   "kind": "puck",
+   "t": 22.5,
+   "data": {
+    "holder": "loose"
+   }
+  },
+  {
+   "kind": "puck",
+   "t": 23.2,
+   "data": {
+    "holder": "player",
+    "player": 7
+   }
+  },
+  {
+   "kind": "puck",
+   "t": 26.5,
+   "data": {
+    "holder": "loose"
+   }
+  },
+  {
+   "kind": "puck",
+   "t": 27.2,
+   "data": {
+    "holder": "player",
+    "player": 4
+   }
+  },
+  {
+   "kind": "puck",
+   "t": 29.0,
+   "data": {
+    "holder": "loose"
+   }
+  },
+  {
+   "kind": "change",
+   "t": 30.0,
+   "data": {
+    "on": [
+     5,
+     27,
+     11,
+     14,
+     19
+    ],
+    "off": [
+     4,
+     7,
+     9,
+     17,
+     22
+    ]
+   }
+  },
+  {
+   "kind": "puck",
+   "t": 31.0,
+   "data": {
+    "holder": "opponent"
+   }
+  },
+  {
+   "kind": "puck",
+   "t": 35.0,
+   "data": {
+    "holder": "loose"
+   }
+  },
+  {
+   "kind": "puck",
+   "t": 35.6,
+   "data": {
+    "holder": "opponent"
+   }
+  },
+  {
+   "kind": "puck",
+   "t": 38.0,
+   "data": {
+    "holder": "loose"
+   }
+  },
+  {
+   "kind": "shot",
+   "t": 38.0,
+   "data": {
+    "team": "them",
+    "result": "saved",
+    "opponent_number": 10
+   }
+  },
+  {
+   "kind": "puck",
+   "t": 40.0,
+   "data": {
+    "holder": "player",
+    "player": 5
+   }
+  },
+  {
+   "kind": "puck",
+   "t": 43.5,
+   "data": {
+    "holder": "loose"
+   }
+  },
+  {
+   "kind": "puck",
+   "t": 44.1,
+   "data": {
+    "holder": "player",
+    "player": 14
+   }
+  },
+  {
+   "kind": "puck",
+   "t": 48.2,
+   "data": {
+    "holder": "loose"
+   }
+  },
+  {
+   "kind": "puck",
+   "t": 48.7,
+   "data": {
+    "holder": "player",
+    "player": 11
+   }
+  },
+  {
+   "kind": "puck",
+   "t": 50.4,
+   "data": {
+    "holder": "loose"
+   }
+  },
+  {
+   "kind": "shot",
+   "t": 50.4,
+   "data": {
+    "team": "us",
+    "result": "goal",
+    "player": 11
+   }
+  },
+  {
+   "kind": "play_stop",
+   "t": 51.5,
+   "data": {}
+  },
+  {
+   "kind": "change",
+   "t": 54.0,
+   "data": {
+    "on": [
+     4,
+     7,
+     9,
+     17,
+     22
+    ],
+    "off": [
+     5,
+     27,
+     11,
+     14,
+     19
+    ]
+   }
+  },
+  {
+   "kind": "play_start",
+   "t": 57.0,
+   "data": {}
+  },
+  {
+   "kind": "puck",
+   "t": 57.5,
+   "data": {
+    "holder": "opponent"
+   }
+  },
+  {
+   "kind": "puck",
+   "t": 60.5,
+   "data": {
+    "holder": "loose"
+   }
+  },
+  {
+   "kind": "shot",
+   "t": 60.5,
+   "data": {
+    "team": "them",
+    "result": "blocked",
+    "opponent_number": 8
+   }
+  },
+  {
+   "kind": "puck",
+   "t": 61.6,
+   "data": {
+    "holder": "player",
+    "player": 4
+   }
+  },
+  {
+   "kind": "puck",
+   "t": 64.0,
+   "data": {
+    "holder": "loose"
+   }
+  },
+  {
+   "kind": "puck",
+   "t": 64.6,
+   "data": {
+    "holder": "player",
+    "player": 22
+   }
+  },
+  {
+   "kind": "puck",
+   "t": 69.0,
+   "data": {
+    "holder": "loose"
+   }
+  },
+  {
+   "kind": "puck",
+   "t": 69.5,
+   "data": {
+    "holder": "player",
+    "player": 9
+   }
+  },
+  {
+   "kind": "puck",
+   "t": 72.5,
+   "data": {
+    "holder": "loose"
+   }
+  },
+  {
+   "kind": "shot",
+   "t": 72.5,
+   "data": {
+    "team": "us",
+    "result": "missed",
+    "player": 9
+   }
+  },
+  {
+   "kind": "puck",
+   "t": 74.0,
+   "data": {
+    "holder": "opponent"
+   }
+  },
+  {
+   "kind": "puck",
+   "t": 78.0,
+   "data": {
+    "holder": "loose"
+   }
+  },
+  {
+   "kind": "puck",
+   "t": 78.8,
+   "data": {
+    "holder": "player",
+    "player": 17
+   }
+  },
+  {
+   "kind": "puck",
+   "t": 82.0,
+   "data": {
+    "holder": "loose"
+   }
+  },
+  {
+   "kind": "shot",
+   "t": 82.0,
+   "data": {
+    "team": "us",
+    "result": "saved",
+    "player": 17
+   }
+  },
+  {
+   "kind": "play_stop",
+   "t": 82.6,
+   "data": {}
+  }
+ ]
+}
